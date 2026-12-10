@@ -12,8 +12,7 @@ Use [TIKeygen](https://ocelot910.github.io/TIKeygen/) to get activated till [203
 ### Windows
 1) Download and install the [TI Nspire CX CAS Student Software](https://education.ti.com/en/software/details/en/36BE84F974E940C78502AA47492887AB/ti-nspirecxcas_pc_full) for Windows
 2) Download the latest release (`patcher-windows.exe`) from [Releases](https://github.com/ocelot910/TIPatcher/releases)
-3) Run `TIPatcher.exe`
-4) Done! As long as you don't update the TI Nspire CX CAS Student Software, it will remain activated
+3) Run `TIPatcher.exe` and follow the instructions given
 
 ### Linux
 *Tested on Ubuntu 24.02 VM and Fedora WSL* 
