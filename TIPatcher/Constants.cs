@@ -19,7 +19,7 @@
                         "TI-Nspire CX CAS Student Software");
                 }
                 // assume Windows
-                return Path.Combine("C:", "Program Files", "TI Education", "TI-Nspire CX CAS Student Software", TiExeName);
+                return Path.Combine("C:", "Program Files", "TI Education", "TI-Nspire CX CAS Student Software");
             }
         }
 
