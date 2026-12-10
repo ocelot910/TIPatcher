@@ -6,7 +6,6 @@ Use [TIKeygen](https://ocelot910.github.io/TIKeygen/) to get activated till [203
 
 ## Prerequisites
 - A computer running Windows or Linux
-- Administrator/superuser rights
 
 ## How to use
 
