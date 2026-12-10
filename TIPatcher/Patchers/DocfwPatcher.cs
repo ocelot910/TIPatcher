@@ -1,79 +1,59 @@
 ﻿using JavaResolver;
 using JavaResolver.Class;
 using JavaResolver.Class.Code;
-using JavaResolver.Class.Emit;
 using JavaResolver.Class.Metadata.Attributes;
-using JavaResolver.Class.TypeSystem;
-using Microsoft.VisualBasic;
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
-using System.Text;
-using TIPatcher.Interfaces;
+using TIPatcher.Loggers;
 
-namespace TIPatcher
+using static TIPatcher.Constants;
+
+namespace TIPatcher.Patchers
 {
-    public class Patcher(ILogger logger)
+    public class DocfwPatcher(ILogger logger) : IPatcher
     {
         // constants
-        private static string _tiUrl => """https://education.ti.com/en/software/details/en/36BE84F974E940C78502AA47492887AB/ti-nspirecxcas_pc_full""";
-        private static string _tiPath
-        {
-            get
-            {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                {
-                    return Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        ".wine",
-                        "drive_c",
-                        "Program Files",
-                        "TI Education",
-                        "TI-Nspire CX CAS Student Software");
-                }
-                // assume Windows
-                return """C:\Program Files\TI Education\TI-Nspire CX CAS Student Software\""";
-            }
-        }
-        private static string _libPath => Path.Combine(_tiPath, "lib");
-        private static string _tiName => "TI-Nspire CX CAS Student Software";
-        private static string _tiExeName => _tiName + ".exe";
+
         private static string _classPath => Path.Combine("com", "ti", "et", "phoenix", "jni", "ApplWrapper.class");
         private static string _jarName => "docfw.jar";
         private static string _tempDirname => "Temp";
         private static string[] _fieldsToPatch => ["isLicenseCheckEnabled", "isVerificationEnabled"];
 
-
         // properties
         public string OutputDir { set; get; } = AppContext.BaseDirectory;
         public string TempDir { set; get; } = "";
-        public string PathToJar { set; get; } = Path.Combine(_libPath, _jarName);
+        public string PathToJar { set; get; } = Path.Combine(LibPath, _jarName);
+
+        public string Name
+            => "Patch docfw.jar";
+
+        public string Info
+            =>
+            $"""
+            - Permanently patches the application binary directly, so it skips license checking.
+            - You have to re-run this patch when you update the {TiName}.
+            - This method requires administrator privileges!
+            """;
+
+        public bool IsEligible => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
         public bool Patch()
         {
             logger.Log("Starting patch...");
 
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            {
-                logger.Error("TIPatcher doesn't support MacOS! Quitting...");
-                return false;
-            }
-
             if (!File.Exists(PathToJar))
             {
-                logger.Error($"Can't find docfw jar at {PathToJar}! You need to install " + _tiName);
+                logger.Error($"Can't find docfw jar at {PathToJar}! You need to install " + TiName);
 
-                logger.Log("Do you want to open the download page for " + _tiName + "? (y/n)");
+                logger.Log("Do you want to open the download page for " + TiName + "? (y/n)");
                 string response = logger.Ask();
 
                 if (response.Contains('y'))
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo(_tiUrl) { UseShellExecute = true });
+                        Process.Start(new ProcessStartInfo(TiUrl) { UseShellExecute = true });
                         logger.Log("Opened download page.");
                     }
                     catch
@@ -147,8 +127,8 @@ namespace TIPatcher
                         writer.Write((ushort)contents.MaxLocals);
                         writer.Write((uint)contents.Code.Length);
                         writer.Write(contents.Code);
-                        writer.Write((ushort)0); 
-                        writer.Write((ushort)0); 
+                        writer.Write((ushort)0);
+                        writer.Write((ushort)0);
                         codeAttrib.Contents = attribStream.ToArray();
                     }
                 }
@@ -168,39 +148,38 @@ namespace TIPatcher
 
             logger.Log("Created patched jar");
             logger.Log($"Patching completed.");
-            
 
-            if (Path.Exists(_libPath))
+
+            if (Path.Exists(LibPath))
             {
-                logger.Log($"Do you want to copy the patched file automatically to {_libPath}?");
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                logger.Log($"Do you want to copy the patched file automatically to {LibPath}?");
+                if (OperatingSystem.IsWindows())
                 {
                     logger.Log($"This will require administrator privileges.");
                 }
-                logger.Log($"Copy? (y/n)");
+                logger.Log("Copy? (y/n)");
                 string response = logger.Ask();
 
                 if (response.Contains('y'))
                 {
-                    Process[] processes = Process.GetProcessesByName(_tiName);
-                    foreach (Process process in processes)
+                    foreach (Process process in Process.GetProcessesByName(TiName))
                     {
-                        logger.Log("" + _tiName + " is running! Stopping " + _tiExeName);
+                        logger.Log("" + TiName + " is running! Stopping " + TiExeName);
 
                         try
                         {
                             process.Kill();
                             process.WaitForExit();
-                            logger.Log("Successfully killed " + _tiExeName);
+                            logger.Log("Successfully killed " + TiExeName);
                         }
                         catch
                         {
-                            logger.Error("Failed to kill " + _tiExeName + "!");
+                            logger.Error("Failed to kill " + TiExeName + "!");
                         }
                     }
 
 
-                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                    if (OperatingSystem.IsLinux())
                     {
                         logger.Log("Linux detected!");
 
@@ -208,25 +187,25 @@ namespace TIPatcher
                         {
                             File.Copy(
                                 Path.Combine(OutputDir, _jarName),
-                                Path.Combine(_libPath, _jarName),
+                                Path.Combine(LibPath, _jarName),
                                 overwrite: true
                             );
 
                             logger.Log("Patched successfully!");
 
-                            logger.Log("Do you want to launch " + _tiName + "? (y/n)");
+                            logger.Log("Do you want to launch " + TiExeName + "? (y/n)");
 
                             string startTi = logger.Ask();
 
                             if (startTi.Contains('y'))
                             {
-                                if (File.Exists(Path.Combine(_tiPath, _tiExeName)))
+                                if (File.Exists(Path.Combine(TiPath, TiExeName)))
                                 {
-                                    logger.Log("Starting " + _tiExeName);
+                                    logger.Log("Starting " + TiExeName);
 
                                     ProcessStartInfo tiPSI = new("wine")
                                     {
-                                        Arguments = $"\"{Path.Combine(_tiPath, _tiExeName)}\""
+                                        Arguments = $"\"{Path.Combine(TiPath, TiExeName)}\""
                                     };
 
                                     try
@@ -235,7 +214,7 @@ namespace TIPatcher
                                     }
                                     catch
                                     {
-                                        logger.Error("Failed to start " + _tiExeName + "!");
+                                        logger.Error("Failed to start " + TiExeName + "!");
                                         logger.Error("This may be due to your Wine configuration");
                                         return false;
                                     }
@@ -253,12 +232,12 @@ namespace TIPatcher
                             return false;
                         }
                     }
-                    else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    else if (OperatingSystem.IsWindows())
                     {
                         ProcessStartInfo psi = new()
                         {
                             FileName = "cmd.exe",
-                            Arguments = $"/c copy /Y \"{Path.Combine(OutputDir, _jarName)}\" \"{_libPath}\"",
+                            Arguments = $"/c copy /Y \"{Path.Combine(OutputDir, _jarName)}\" \"{LibPath}\"",
                             Verb = "runas",
                             UseShellExecute = true
                         };
@@ -270,28 +249,28 @@ namespace TIPatcher
                             if (p?.ExitCode == 0)
                             {
                                 logger.Log("Copying successful!");
-                                logger.Warning($"Do NOT update {_tiName} without firstly deleting \"{PathToJar}\"!");
+                                logger.Warning($"Do NOT update {TiName} without firstly deleting \"{PathToJar}\"!");
                                 logger.Info($"You may see ! symbols in the ribbon or other locations. This does not affect the program at all.");
 
 
-                                logger.Log("Do you want to launch " + _tiName + "? (y/n)");
+                                logger.Log("Do you want to launch " + TiName + "? (y/n)");
 
                                 string startTi = logger.Ask();
 
                                 if (startTi.Contains('y'))
                                 {
-                                    if (File.Exists(Path.Combine(_tiPath, _tiExeName)))
+                                    if (File.Exists(Path.Combine(TiPath, TiExeName)))
                                     {
-                                        logger.Log("Starting " + _tiExeName);
+                                        logger.Log("Starting " + TiExeName);
 
-                                        ProcessStartInfo tiPSI = new(Path.Combine(_tiPath, _tiExeName));
+                                        ProcessStartInfo tiPSI = new(Path.Combine(TiPath, TiExeName));
                                         try
                                         {
                                             Process? tiProcess = Process.Start(tiPSI);
                                         }
                                         catch
                                         {
-                                            logger.Error("Failed to start " + _tiExeName + "!");
+                                            logger.Error("Failed to start " + TiExeName + "!");
                                             return false;
                                         }
                                     }
@@ -313,7 +292,7 @@ namespace TIPatcher
                 else
                 {
                     logger.Log($"Patched jar is in {Path.Combine(OutputDir, _jarName)}.");
-                    logger.Log($"Copy it to {_libPath}, overwriting the existing {_jarName}");
+                    logger.Log($"Copy it to {LibPath}, overwriting the existing {_jarName}");
                 }
             }
 

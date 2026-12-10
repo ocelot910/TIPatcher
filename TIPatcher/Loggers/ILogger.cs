@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace TIPatcher.Interfaces
+﻿namespace TIPatcher.Loggers
 {
     public interface ILogger
     {
@@ -10,6 +6,7 @@ namespace TIPatcher.Interfaces
         void Error(string message);
         void Warning(string message);
         void Info(string message);
+        void WriteLines(string[] lines);
         void WaitForInput();
         string Ask();
     }

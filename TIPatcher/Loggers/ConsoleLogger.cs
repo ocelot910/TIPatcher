@@ -1,16 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using TIPatcher.Interfaces;
-
-namespace TIPatcher
+﻿namespace TIPatcher.Loggers
 {
     public class ConsoleLogger : ILogger
     {
         private readonly string _prefix = "";
         private readonly ConsoleColor _prefixColour = ConsoleColor.Cyan;
+
         public ConsoleLogger(string prefix, ConsoleColor prefixColour)
             => (_prefix, _prefixColour) = (prefix, prefixColour);
+
         public ConsoleLogger() { }
 
         public string Ask()
@@ -63,6 +60,20 @@ namespace TIPatcher
             Console.ForegroundColor = colour;
             Console.Write(message);
             Console.ResetColor();
+        }
+
+        public void WriteLines(string[] lines)
+        {
+            lines = lines.SelectMany(l => l.Split('\n')).ToArray();
+            AddPrefix();
+
+            bool pad = false;
+            foreach (string line in lines)
+            {
+                int padLength = pad ? _prefix.Length + line.Length + 1 : 0;
+                pad = true;
+                Console.WriteLine(line.PadLeft(padLength));
+            }
         }
     }
 }
