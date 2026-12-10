@@ -39,33 +39,42 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: dotnet publish TIPatcher -c Release -r linux-x64 -p:DebugType=None -p:DebugSymbols=false -o $PUBLISH_DIR
 
-    - name: Zip (Windows)
+    - name: Rename (Windows)
       if: matrix.os == 'windows-latest'
-      run: Compress-Archive -Path $env:PUBLISH_DIR\* -DestinationPath patcher-windows.zip
+      run: Move-Item "$env:PUBLISH_DIR\TIPatcher.exe" patcher-windows.exe
 
-    - name: Zip (Linux)
+    - name: Rename (Linux)
       if: matrix.os == 'ubuntu-latest'
-      run: zip -r patcher-linux.zip $PUBLISH_DIR
+      run: mv "$PUBLISH_DIR/TIPatcher" patcher-linux
 
-    - name: Upload artifact
+    - name: Upload artifact (Windows)
+      if: matrix.os == 'windows-latest'
       uses: actions/upload-artifact@v4
       with:
-        name: build-${{ matrix.os }}
-        path: patcher-*.zip
+        name: build-windows
+        path: patcher-windows.exe
+
+    - name: Upload artifact (Linux)
+      if: matrix.os == 'ubuntu-latest'
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-linux
+        path: patcher-linux
+
   release:
     needs: build
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v4
-  
+
     - uses: actions/download-artifact@v4
       with:
         path: artifacts
 
     - name: Create Release
       run: |
-        gh release create ${{ github.ref_name }} artifacts/**/*.zip \
+        gh release create ${{ github.ref_name }} artifacts/*/* \
           --title "${{ github.ref_name }}" \
           --generate-notes
       env:
