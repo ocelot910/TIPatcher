@@ -48,18 +48,19 @@ namespace TIPatcher.Patchers
 
         public bool Patch()
         {
-            logger.Log("Starting patch...");
 
-            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath))];
+            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath) && m.SupportedMethods.HasFlag(TiModel.Method.Docfw))];
 
             if (eligible.Length == 0)
             {
-                logger.Error("TI Student/Teacher software not installed!");
+                logger.Error("TI Student/Teacher software not installed, or patching method does not work for the installed software!");
+
                 return false;
             }
 
             foreach (TiModel model in eligible)
             {
+                logger.Info($"Starting patch for {model.TiName}...");
 
                 if (!Directory.Exists(OutputDir))
                 {
@@ -70,16 +71,16 @@ namespace TIPatcher.Patchers
                 foreach (var (jar, patchClass) in _jars)
                 {
                     string tempJarPath = Path.Combine(_tempDirPath, model.TiName, jar);
-                    PatchJar(jar, model.LibPath, tempJarPath, patchClass);
+                    PatchJar(jar, model.TiLibPath, tempJarPath, patchClass);
                 }
 
                 logger.Log("Created patched jar");
-                logger.Log($"Patching completed.");
+                logger.Info($"Patching completed.");
 
 
-                if (Path.Exists(model.LibPath))
+                if (Path.Exists(model.TiLibPath))
                 {
-                    logger.Log($"Do you want to copy the patched file automatically to {model.LibPath}?");
+                    logger.Log($"Do you want to copy the patched file automatically to {model.TiLibPath}?");
                     if (OperatingSystem.IsWindows())
                     {
                         logger.Log($"This will require administrator privileges.");
@@ -114,7 +115,7 @@ namespace TIPatcher.Patchers
                                 {
                                     File.Copy(
                                     Path.Combine(OutputDir, jar),
-                                    Path.Combine(model.LibPath, jar),
+                                    Path.Combine(model.TiLibPath, jar),
                                     overwrite: true
                                 );
                                 }
@@ -165,7 +166,7 @@ namespace TIPatcher.Patchers
                             try
                             {
                                 var copies = string.Join(" && ", _jars.Select(jar =>
-    $"copy /Y \"{Path.Combine(OutputDir, jar.Key)}\" \"{model.LibPath}\""));
+    $"copy /Y \"{Path.Combine(OutputDir, jar.Key)}\" \"{model.TiLibPath}\""));
 
                                 ProcessStartInfo psi = new()
                                 {
@@ -220,7 +221,7 @@ namespace TIPatcher.Patchers
                     else
                     {
                         logger.Log($"Patched jar files are in {OutputDir}.");
-                        logger.Log($"Copy it to {model.LibPath}, overwriting the existing jar files");
+                        logger.Log($"Copy it to {model.TiLibPath}, overwriting the existing jar files");
                     }
                 }
             }

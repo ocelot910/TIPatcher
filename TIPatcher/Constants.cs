@@ -4,9 +4,25 @@
     {
         public const string TiUrl = "https://education.ti.com/en/software/details/en/36BE84F974E940C78502AA47492887AB/ti-nspirecxcas_pc_full";
 
-        public readonly static string[] TiNames = ["TI-Nspire CX CAS Student Software", "TI-Nspire CX Student Software", "TI-Nspire CX Premium Teacher Software", "TI-Nspire CX CAS Premium Teacher Software"];
 
-        public static readonly TiModel[] TiModels = [.. TiNames.Select(n => new TiModel(n))];
+        public static readonly TiModel[] TiModels = [
+            new("TI-Nspire CX CAS Student Software")
+            { // combine using |, not &, as the latter is AND, and since flags are unique, it will end up being zeroed out (e.g. 0001 and 0010 -> 0000)
+                SupportedMethods = TiModel.Method.Actdata | TiModel.Method.Docfw
+            },
+            new ("TI-Nspire CX Student Software")
+            {
+                SupportedMethods = TiModel.Method.Actdata | TiModel.Method.Docfw
+            },
+            new ("TI-Nspire CX Premium Teacher Software")
+            {
+                SupportedMethods = TiModel.Method.Actdata | TiModel.Method.Docfw
+            },
+            new ("TI-Nspire CX CAS Premium Teacher Software")
+            {
+                SupportedMethods = TiModel.Method.Docfw
+            }
+            ];
     }
 
     public class TiModel(string tiName)
@@ -34,6 +50,16 @@
             }
         }
 
-        public string LibPath => Path.Combine(TiPath, "lib");
+        public string TiLibPath => Path.Combine(TiPath, "lib");
+
+        public Method SupportedMethods { init; get; }
+
+        [Flags]
+        public enum Method
+        {
+            None = 0,
+            Actdata = 1 << 0,
+            Docfw = 1 << 1
+        }
     }
 }

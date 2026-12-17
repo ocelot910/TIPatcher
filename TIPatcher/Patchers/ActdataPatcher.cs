@@ -28,17 +28,18 @@ namespace TIPatcher.Patchers
 
         public bool Patch()
         {
-            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath))];
+            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath) && m.SupportedMethods.HasFlag(TiModel.Method.Actdata))];
+
 
             if (eligible.Length == 0)
             {
-                logger.Error("TI Student/Teacher software not installed!");
+                logger.Error("TI Student/Teacher software not installed, or patching method does not work for the installed software!");
                 return false;
             }
 
             foreach (TiModel model in eligible)
             {
-                logger.Log("Starting patch...");
+                logger.Info($"Starting patch for {model.TiName}...");
 
                 string machineName = Environment.MachineName;
                 string userName = Environment.UserName;

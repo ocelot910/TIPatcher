@@ -10,6 +10,8 @@ namespace TIPatcher.Hosts
 
         public void Execute()
         {
+            _logger.Log("Welcome to TIPatcher!");
+
             List<IPatcher> patchers = [new ActdataPatcher(_logger), new DocfwPatcher(_logger)];
 
             IPatcher[] eligible = [.. patchers.Where(p => p.IsEligible)];
@@ -32,7 +34,7 @@ namespace TIPatcher.Hosts
                             return;
                         }
                     case int no when no > 1:
-                        _logger.Log($"There are {no} options you can pick:\n");
+                        _logger.Log($"There are {no} patching methods available:\n");
                         int index = _logger.Ask([.. eligible.Select(i => $"{i.Name}\n{i.Info}")]);
 
                         IPatcher selected = eligible[index];

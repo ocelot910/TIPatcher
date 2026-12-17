@@ -138,8 +138,10 @@
 
         public void WriteLines(string[] lines)
         {
-            lines = lines.SelectMany(l => l.Split('\n')).ToArray();
+            lines = [.. lines.SelectMany(l => l.Split('\n'))];
+
             AddPrefix();
+
 
             bool first = true;
 
@@ -165,11 +167,15 @@
                 return -1;
             }
 
-            string[] lines = ["Options:\n", .. args.Select(e => $"{++counter}) {e}\n")];
+            string[] lines = [.. args.Select(e => $"{++counter}) {e}\n")];
 
             while (true)
             {
+                AddPrefix();
+                WriteColour("Options:\n", ConsoleColor.Blue);
+
                 WriteLines(lines);
+
                 AddPrefix();
 
                 List<int> options = [];
@@ -187,7 +193,7 @@
                         return i - 1;
                     }
                 }
-                Error($"Invalid option! Valid options are ({string.Join(", ", options)})");
+                Error($"Invalid option! Valid options are ({string.Join(", ", options)})\n");
             }
         }
 
