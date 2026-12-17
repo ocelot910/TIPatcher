@@ -16,14 +16,17 @@ namespace TIPatcher.Patchers
         // constants
 
         private static string _classPath => Path.Combine("com", "ti", "et", "phoenix", "jni", "ApplWrapper.class");
-        private static string _jarName => "docfw.jar";
-        private static string _tempDirname => "Temp";
+        private readonly static Dictionary<string, bool> _jars = new()
+        {
+            ["navbackend.jar"] = false,
+            ["pxconnect.jar"] = false,
+            ["docfw.jar"] = true
+        };
+        private readonly string _tempDirPath = Directory.CreateTempSubdirectory().ToString();
         private static string[] _fieldsToPatch => ["isLicenseCheckEnabled", "isVerificationEnabled"];
 
         // properties
         public string OutputDir { set; get; } = AppContext.BaseDirectory;
-        public string TempDir { set; get; } = "";
-        public string PathToJar { set; get; } = Path.Combine(LibPath, _jarName);
 
         public string Name
             => "Patch docfw.jar";
@@ -32,8 +35,13 @@ namespace TIPatcher.Patchers
             =>
             $"""
             - Permanently patches the application binary directly, so it skips license checking.
-            - You have to re-run this patch when you update the {TiName}.
-            - This method requires administrator privileges!
+            - TI application must NOT be updated after patching!
+            - Requires administrator privileges!
+            - Works on all 4 variants:
+                * TI-Nspire CX Student Software
+                * TI-Nspire CX CAS Student Software
+                * TI-Nspire CX Teacher Software
+                * TI-Nspire CX CAS Teacher Software
             """;
 
         public bool IsEligible => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
@@ -42,261 +50,265 @@ namespace TIPatcher.Patchers
         {
             logger.Log("Starting patch...");
 
-            if (!File.Exists(PathToJar))
+            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath))];
+
+            if (eligible.Length == 0)
             {
-                logger.Error($"Can't find docfw jar at {PathToJar}! You need to install " + TiName);
-
-                logger.Log("Do you want to open the download page for " + TiName + "? (y/n)");
-                string response = logger.Ask();
-
-                if (response.Contains('y'))
-                {
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(TiUrl) { UseShellExecute = true });
-                        logger.Log("Opened download page.");
-                    }
-                    catch
-                    {
-                        logger.Error("Failed to launch download page!");
-                    }
-                }
+                logger.Error("TI Student/Teacher software not installed!");
                 return false;
             }
 
-            if (!Directory.Exists(OutputDir))
+            foreach (TiModel model in eligible)
             {
-                logger.Log("Output directory doesn't exist! Making directory...");
-                Directory.CreateDirectory(OutputDir);
-            }
 
-            TempDir = Path.Combine(OutputDir, _tempDirname);
-            logger.Log($"Using temporary directory {TempDir}");
-
-            if (Directory.Exists(TempDir))
-            {
-                Directory.Delete(TempDir, true);
-            }
-            Directory.CreateDirectory(TempDir);
-            logger.Log($"Created temporary directory {TempDir}");
-
-
-            ZipFile.ExtractToDirectory(PathToJar, TempDir);
-
-            if (File.Exists(Path.Combine(TempDir, "META-INF", "TI.RSA")))
-            {
-                File.Delete(Path.Combine(TempDir, "META-INF", "TI.RSA"));
-            }
-            if (File.Exists(Path.Combine(TempDir, "META-INF", "TI.SF")))
-            {
-                File.Delete(Path.Combine(TempDir, "META-INF", "TI.SF"));
-            }
-            logger.Log("Removed signatures");
-
-            var classFile = JavaClassFile.FromFile(Path.Combine(TempDir, _classPath));
-
-            ByteOpCode opCode0 = ByteOpCodes.IConst_0;
-            ByteOpCode opCodeRet = ByteOpCodes.IReturn;
-
-            foreach (var field in classFile.Methods)
-            {
-                string methodName = classFile.ConstantPool.ResolveString(field.NameIndex);
-                if (_fieldsToPatch.Contains(methodName))
+                if (!Directory.Exists(OutputDir))
                 {
-                    logger.Log("Patching " + methodName);
-
-                    var codeAttrib = field.Attributes.First(a => classFile.ConstantPool.ResolveString(a.NameIndex) == CodeAttribute.AttributeName);
-
-                    var contents = CodeAttribute.FromReader(new MemoryBigEndianReader(codeAttrib.Contents));
-
-                    using (var stream = new MemoryStream())
-                    {
-                        var writer = new BigEndianStreamWriter(stream);
-                        var asm = new ByteCodeAssembler(writer);
-
-                        asm.Write(new ByteCodeInstruction(opCode0));
-                        asm.Write(new ByteCodeInstruction(opCodeRet));
-
-                        contents.Code = stream.ToArray();
-                    }
-
-                    using (var attribStream = new MemoryStream())
-                    {
-                        var writer = new BigEndianStreamWriter(attribStream);
-                        writer.Write((ushort)contents.MaxStack);
-                        writer.Write((ushort)contents.MaxLocals);
-                        writer.Write((uint)contents.Code.Length);
-                        writer.Write(contents.Code);
-                        writer.Write((ushort)0);
-                        writer.Write((ushort)0);
-                        codeAttrib.Contents = attribStream.ToArray();
-                    }
+                    logger.Log("Output directory doesn't exist! Making directory...");
+                    Directory.CreateDirectory(OutputDir);
                 }
-            }
 
-            using (var patched = File.Create(Path.Combine(TempDir, _classPath)))
-            {
-                classFile.Write(patched);
-            }
-
-            if (File.Exists(Path.Combine(OutputDir, _jarName)))
-            {
-                File.Delete(Path.Combine(OutputDir, _jarName));
-            }
-
-            ZipFile.CreateFromDirectory(TempDir, Path.Combine(OutputDir, _jarName));
-
-            logger.Log("Created patched jar");
-            logger.Log($"Patching completed.");
-
-
-            if (Path.Exists(LibPath))
-            {
-                logger.Log($"Do you want to copy the patched file automatically to {LibPath}?");
-                if (OperatingSystem.IsWindows())
+                foreach (var (jar, patchClass) in _jars)
                 {
-                    logger.Log($"This will require administrator privileges.");
+                    string tempJarPath = Path.Combine(_tempDirPath, model.TiName, jar);
+                    PatchJar(jar, model.LibPath, tempJarPath, patchClass);
                 }
-                logger.Log("Copy? (y/n)");
-                string response = logger.Ask();
 
-                if (response.Contains('y'))
+                logger.Log("Created patched jar");
+                logger.Log($"Patching completed.");
+
+
+                if (Path.Exists(model.LibPath))
                 {
-                    foreach (Process process in Process.GetProcessesByName(TiName))
+                    logger.Log($"Do you want to copy the patched file automatically to {model.LibPath}?");
+                    if (OperatingSystem.IsWindows())
                     {
-                        logger.Log("" + TiName + " is running! Stopping " + TiExeName);
-
-                        try
-                        {
-                            process.Kill();
-                            process.WaitForExit();
-                            logger.Log("Successfully killed " + TiExeName);
-                        }
-                        catch
-                        {
-                            logger.Error("Failed to kill " + TiExeName + "!");
-                        }
+                        logger.Log($"This will require administrator privileges.");
                     }
 
-
-                    if (OperatingSystem.IsLinux())
+                    if (logger.Confirm("Copy?"))
                     {
-                        logger.Log("Linux detected!");
-
-                        try
+                        foreach (Process process in Process.GetProcessesByName(model.TiName))
                         {
-                            File.Copy(
-                                Path.Combine(OutputDir, _jarName),
-                                Path.Combine(LibPath, _jarName),
-                                overwrite: true
-                            );
+                            logger.Log(model.TiName + " is running! Stopping " + model.TiExeName);
 
-                            logger.Log("Patched successfully!");
-
-                            logger.Log("Do you want to launch " + TiExeName + "? (y/n)");
-
-                            string startTi = logger.Ask();
-
-                            if (startTi.Contains('y'))
+                            try
                             {
-                                if (File.Exists(Path.Combine(TiPath, TiExeName)))
-                                {
-                                    logger.Log("Starting " + TiExeName);
-
-                                    ProcessStartInfo tiPSI = new("wine")
-                                    {
-                                        Arguments = $"\"{Path.Combine(TiPath, TiExeName)}\""
-                                    };
-
-                                    try
-                                    {
-                                        Process? tiProcess = Process.Start(tiPSI);
-                                    }
-                                    catch
-                                    {
-                                        logger.Error("Failed to start " + TiExeName + "!");
-                                        logger.Error("This may be due to your Wine configuration");
-                                        return false;
-                                    }
-                                }
+                                process.Kill();
+                                process.WaitForExit();
+                                logger.Log("Successfully killed " + model.TiExeName);
+                            }
+                            catch
+                            {
+                                logger.Error("Failed to kill " + model.TiExeName + "!");
                             }
                         }
-                        catch (DirectoryNotFoundException)
-                        {
-                            logger.Error("Directory not found (Wine)");
-                            return false;
-                        }
-                        catch
-                        {
-                            logger.Error("An error occurred while copying the file.");
-                            return false;
-                        }
-                    }
-                    else if (OperatingSystem.IsWindows())
-                    {
-                        ProcessStartInfo psi = new()
-                        {
-                            FileName = "cmd.exe",
-                            Arguments = $"/c copy /Y \"{Path.Combine(OutputDir, _jarName)}\" \"{LibPath}\"",
-                            Verb = "runas",
-                            UseShellExecute = true
-                        };
 
-                        try
+
+                        if (OperatingSystem.IsLinux())
                         {
-                            Process? p = Process.Start(psi);
-                            p?.WaitForExit();
-                            if (p?.ExitCode == 0)
+                            logger.Log("Linux detected!");
+
+                            try
                             {
-                                logger.Log("Copying successful!");
-                                logger.Warning($"Do NOT update {TiName} without firstly deleting \"{PathToJar}\"!");
-                                logger.Info($"You may see ! symbols in the ribbon or other locations. This does not affect the program at all.");
-
-
-                                logger.Log("Do you want to launch " + TiName + "? (y/n)");
-
-                                string startTi = logger.Ask();
-
-                                if (startTi.Contains('y'))
+                                foreach (var (jar, _) in _jars)
                                 {
-                                    if (File.Exists(Path.Combine(TiPath, TiExeName)))
-                                    {
-                                        logger.Log("Starting " + TiExeName);
+                                    File.Copy(
+                                    Path.Combine(OutputDir, jar),
+                                    Path.Combine(model.LibPath, jar),
+                                    overwrite: true
+                                );
+                                }
 
-                                        ProcessStartInfo tiPSI = new(Path.Combine(TiPath, TiExeName));
+                                logger.Log("Patched successfully!");
+
+
+
+                                if (logger.Confirm("Do you want to launch " + model.TiExeName + "?"))
+                                {
+                                    if (File.Exists(Path.Combine(model.TiPath, model.TiExeName)))
+                                    {
+                                        logger.Log("Starting " + model.TiExeName);
+
+                                        ProcessStartInfo tiPSI = new("wine")
+                                        {
+                                            Arguments = $"\"{Path.Combine(model.TiPath, model.TiExeName)}\""
+                                        };
+
                                         try
                                         {
                                             Process? tiProcess = Process.Start(tiPSI);
                                         }
                                         catch
                                         {
-                                            logger.Error("Failed to start " + TiExeName + "!");
+                                            logger.Error("Failed to start " + model.TiExeName + "!");
+                                            logger.Error("This may be due to your Wine configuration");
                                             return false;
                                         }
                                     }
                                 }
                             }
-                            else
+                            catch (DirectoryNotFoundException)
                             {
-                                logger.Error($"Copy failed. Exit code is {p?.ExitCode}");
+                                logger.Error("Directory not found (Wine)");
+                                return false;
+                            }
+                            catch
+                            {
+                                logger.Error("An error occurred while copying the file.");
                                 return false;
                             }
                         }
-                        catch (Win32Exception)
+                        else if (OperatingSystem.IsWindows())
                         {
-                            logger.Error("UAC is required to copy to the TI directory, as it is write-protected!");
-                            return false;
+
+
+                            try
+                            {
+                                var copies = string.Join(" && ", _jars.Select(jar =>
+    $"copy /Y \"{Path.Combine(OutputDir, jar.Key)}\" \"{model.LibPath}\""));
+
+                                ProcessStartInfo psi = new()
+                                {
+                                    FileName = "cmd.exe",
+                                    Arguments = $"/c {copies}",
+                                    Verb = "runas",          // still one UAC prompt
+                                    UseShellExecute = true
+                                };
+
+                                Process? p = Process.Start(psi);
+                                p?.WaitForExit();
+                                if (p?.ExitCode == 0)
+                                {
+                                    logger.Log("Copying successful!");
+                                    logger.Warning($"Do NOT update {model.TiName}!");
+                                    logger.Info($"You may see ! symbols in the ribbon or other locations. This does not affect the program at all.");
+
+
+
+                                    if (logger.Confirm("Do you want to launch " + model.TiName + "?"))
+                                    {
+                                        if (File.Exists(Path.Combine(model.TiPath, model.TiExeName)))
+                                        {
+                                            logger.Log("Starting " + model.TiExeName);
+
+                                            ProcessStartInfo tiPSI = new(Path.Combine(model.TiPath, model.TiExeName));
+                                            try
+                                            {
+                                                Process? tiProcess = Process.Start(tiPSI);
+                                            }
+                                            catch
+                                            {
+                                                logger.Error("Failed to start " + model.TiExeName + "!");
+                                                return false;
+                                            }
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    logger.Error($"Copy failed. Exit code is {p?.ExitCode}");
+                                    return false;
+                                }
+                            }
+                            catch (Win32Exception)
+                            {
+                                logger.Error("UAC is required to copy to the TI directory, as it is write-protected!");
+                                return false;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        logger.Log($"Patched jar files are in {OutputDir}.");
+                        logger.Log($"Copy it to {model.LibPath}, overwriting the existing jar files");
+                    }
+                }
+            }
+            return true;
+        }
+
+        private void PatchJar(string jarName, string libPath, string tempJarPath, bool patchClass)
+        {
+            string pathToJar = Path.Combine(libPath, jarName);
+
+            if (!File.Exists(pathToJar))
+            {
+                return;
+            }
+
+            logger.Log($"Using temporary directory {tempJarPath}");
+
+            Directory.CreateDirectory(tempJarPath);
+            logger.Log($"Created temporary directory {tempJarPath}");
+
+
+            ZipFile.ExtractToDirectory(pathToJar, tempJarPath);
+
+            if (File.Exists(Path.Combine(tempJarPath, "META-INF", "TI.RSA")))
+            {
+                File.Delete(Path.Combine(tempJarPath, "META-INF", "TI.RSA"));
+            }
+            if (File.Exists(Path.Combine(tempJarPath, "META-INF", "TI.SF")))
+            {
+                File.Delete(Path.Combine(tempJarPath, "META-INF", "TI.SF"));
+            }
+            logger.Log("Removed signatures");
+
+            if (patchClass)
+            {
+                var classFile = JavaClassFile.FromFile(Path.Combine(tempJarPath, _classPath));
+
+                ByteOpCode opCode0 = ByteOpCodes.IConst_0;
+                ByteOpCode opCodeRet = ByteOpCodes.IReturn;
+
+                foreach (var field in classFile.Methods)
+                {
+                    string methodName = classFile.ConstantPool.ResolveString(field.NameIndex);
+                    if (_fieldsToPatch.Contains(methodName))
+                    {
+                        logger.Log("Patching " + methodName);
+
+                        var codeAttrib = field.Attributes.First(a => classFile.ConstantPool.ResolveString(a.NameIndex) == CodeAttribute.AttributeName);
+
+                        var contents = CodeAttribute.FromReader(new MemoryBigEndianReader(codeAttrib.Contents));
+
+                        using (var stream = new MemoryStream())
+                        {
+                            var writer = new BigEndianStreamWriter(stream);
+                            var asm = new ByteCodeAssembler(writer);
+
+                            asm.Write(new ByteCodeInstruction(opCode0));
+                            asm.Write(new ByteCodeInstruction(opCodeRet));
+
+                            contents.Code = stream.ToArray();
+                        }
+
+                        using (var attribStream = new MemoryStream())
+                        {
+                            var writer = new BigEndianStreamWriter(attribStream);
+                            writer.Write((ushort)contents.MaxStack);
+                            writer.Write((ushort)contents.MaxLocals);
+                            writer.Write((uint)contents.Code.Length);
+                            writer.Write(contents.Code);
+                            writer.Write((ushort)0);
+                            writer.Write((ushort)0);
+                            codeAttrib.Contents = attribStream.ToArray();
                         }
                     }
                 }
-                else
+
+                using (var patched = File.Create(Path.Combine(tempJarPath, _classPath)))
                 {
-                    logger.Log($"Patched jar is in {Path.Combine(OutputDir, _jarName)}.");
-                    logger.Log($"Copy it to {LibPath}, overwriting the existing {_jarName}");
+                    classFile.Write(patched);
                 }
             }
 
-            return true;
+            if (File.Exists(Path.Combine(OutputDir, jarName)))
+            {
+                File.Delete(Path.Combine(OutputDir, jarName));
+            }
+
+            ZipFile.CreateFromDirectory(tempJarPath, Path.Combine(OutputDir, jarName));
         }
     }
 }

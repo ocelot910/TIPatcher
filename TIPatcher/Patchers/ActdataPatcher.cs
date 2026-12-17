@@ -14,61 +14,61 @@ namespace TIPatcher.Patchers
             """
             - Generates a license that lasts until 2038.
             - Does not require admin privileges.
+            - Works on:
+                * TI-Nspire CX Student Software
+                * TI-Nspire CX CAS Student Software
+                * TI-Nspire CX Teacher Software
+            - Does not work on:
+                * TI-Nspire CX CAS Teacher Software
             """;
 
         public bool IsEligible => OperatingSystem.IsWindows();
 
-        private static readonly string _actdataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Texas Instruments", TiName, "actdata");
         private const string _actdataName = "actdata.properties";
 
         public bool Patch()
         {
-            logger.Log("Starting patch...");
+            TiModel[] eligible = [.. TiModels.Where(m => Path.Exists(m.TiPath))];
 
-            string machineName = Environment.MachineName;
-            string userName = Environment.UserName;
-            logger.Log("Creating license...");
-
-            string licenseKey = KeygenUtils.GenerateToken(machineName, userName);
-            logger.Log("License created.");
-
-            logger.Log("Creating directory...");
-            Directory.CreateDirectory(_actdataPath);
-            logger.Log($"Directory created at {_actdataPath}.");
-
-            logger.Log($"Creating {_actdataName}...");
-            File.WriteAllText(Path.Combine(_actdataPath, _actdataName), licenseKey);
-            logger.Log($"Created {_actdataName}.");
-
-            logger.Info("Patching completed!");
-
-            logger.Log($"Do you want to launch {TiName}? (y/n)");
-
-            if (logger.Ask().Contains('y'))
+            if (eligible.Length == 0)
             {
-                string tiExePath = Path.Combine(TiPath, TiExeName);
-                if (File.Exists(tiExePath))
-                {
-                    ProcessStartInfo info = new(tiExePath);
+                logger.Error("TI Student/Teacher software not installed!");
+                return false;
+            }
 
-                    Process.Start(info);
-                }
-                else
-                {
-                    logger.Error("Executable does not exist!");
-                    logger.Log("Do you want to open the download page for " + TiName + "? (y/n)");
+            foreach (TiModel model in eligible)
+            {
+                logger.Log("Starting patch...");
 
-                    if (logger.Ask().Contains('y'))
+                string machineName = Environment.MachineName;
+                string userName = Environment.UserName;
+
+
+                logger.Log("Creating license...");
+
+                string licenseKey = KeygenUtils.GenerateToken(machineName, userName, model.TiClaimName);
+                logger.Log("License created.");
+
+                logger.Log("Creating directory...");
+                string actdataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Texas Instruments", model.TiName, "actdata");
+                Directory.CreateDirectory(actdataPath);
+                logger.Log($"Directory created at {actdataPath}.");
+
+                logger.Log($"Creating {_actdataName}...");
+                File.WriteAllText(Path.Combine(actdataPath, _actdataName), licenseKey);
+                logger.Log($"Created {_actdataName}.");
+
+                logger.Info("Patching completed!");
+
+
+                if (logger.Confirm($"Do you want to launch {model.TiName}?"))
+                {
+                    string tiExePath = Path.Combine(model.TiPath, model.TiExeName);
+                    if (File.Exists(tiExePath))
                     {
-                        try
-                        {
-                            Process.Start(new ProcessStartInfo(TiUrl) { UseShellExecute = true });
-                            logger.Log("Opened download page.");
-                        }
-                        catch
-                        {
-                            logger.Error("Failed to launch download page!");
-                        }
+                        ProcessStartInfo info = new(tiExePath);
+
+                        Process.Start(info);
                     }
                 }
             }

@@ -1,4 +1,4 @@
-﻿using TIPatcher.Loggers;
+﻿using TIPatcher.Hosts;
 
 namespace TIPatcher;
 
@@ -6,20 +6,13 @@ public static class Program
 {
     public static int Main()
     {
-        ConsoleLogger logger = new("[TIPatcher]", ConsoleColor.Cyan);
 
-        ConsoleHost consoleHost = new(logger);
+        IHost consoleHost = new ConsoleHost();
 
         consoleHost.Execute();
 
-        Wait(logger);
-        return 0;
-    }
 
-    private static void Wait(ILogger logger)
-    {
-        logger.Log("Press any key to exit...");
-        logger.WaitForInput();
+        return 0;
     }
 
     //private static string _invalidInput => "invalid input!";

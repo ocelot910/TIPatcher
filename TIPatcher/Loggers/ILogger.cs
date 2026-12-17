@@ -9,5 +9,7 @@
         void WriteLines(string[] lines);
         void WaitForInput();
         string Ask();
+        int Ask(IList<string> args);
+        bool Confirm(string message);
     }
 }

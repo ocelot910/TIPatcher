@@ -17,7 +17,7 @@ namespace TIPatcher.Utils
         private const string _refreshToken = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
         private static readonly Guid _guid = Guid.Empty;
 
-        public static string GenerateToken(string machineName, string userName)
+        public static string GenerateToken(string machineName, string userName, string claimName)
         {
             string hwUuid = EncodeUuidV3(machineName + userName).ToString();
 
@@ -25,7 +25,7 @@ namespace TIPatcher.Utils
                 new()
                 {
                     ["sub"] = _guid,
-                    ["TI-Nspire_CX_CAS_Student"] = true,
+                    [claimName] = true,
                     ["lic"] = _guid,
                     ["iss"] = "https://edtech.ti.com",
                     ["ibb"] = _issuedAt,
