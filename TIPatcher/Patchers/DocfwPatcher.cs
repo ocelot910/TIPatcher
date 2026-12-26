@@ -15,7 +15,9 @@ namespace TIPatcher.Patchers
     {
         // constants
 
-        private static string _classPath => Path.Combine("com", "ti", "et", "phoenix", "jni", "ApplWrapper.class");
+        private static string _classPath => Path.Join("com", "ti", "et", "phoenix", "jni", "ApplWrapper.class");
+
+
         private readonly static Dictionary<string, bool> _jars = new()
         {
             ["navbackend.jar"] = false,
@@ -33,7 +35,7 @@ namespace TIPatcher.Patchers
 
         public string Info
             =>
-            $"""
+            """
             - Permanently patches the application binary directly, so it skips license checking.
             - TI application must NOT be updated after patching!
             - Requires administrator privileges!
@@ -70,12 +72,12 @@ namespace TIPatcher.Patchers
 
                 foreach (var (jar, patchClass) in _jars)
                 {
-                    string tempJarPath = Path.Combine(_tempDirPath, model.TiName, jar);
+                    string tempJarPath = Path.Join(_tempDirPath, model.TiName, jar);
                     PatchJar(jar, model.TiLibPath, tempJarPath, patchClass);
                 }
 
                 logger.Log("Created patched jar");
-                logger.Info($"Patching completed.");
+                logger.Info("Patching completed.");
 
 
                 if (Path.Exists(model.TiLibPath))
@@ -83,7 +85,7 @@ namespace TIPatcher.Patchers
                     logger.Log($"Do you want to copy the patched file automatically to {model.TiLibPath}?");
                     if (OperatingSystem.IsWindows())
                     {
-                        logger.Log($"This will require administrator privileges.");
+                        logger.Log("This will require administrator privileges.");
                     }
 
                     if (logger.Confirm("Copy?"))
@@ -114,8 +116,8 @@ namespace TIPatcher.Patchers
                                 foreach (var (jar, _) in _jars)
                                 {
                                     File.Copy(
-                                    Path.Combine(OutputDir, jar),
-                                    Path.Combine(model.TiLibPath, jar),
+                                    Path.Join(OutputDir, jar),
+                                    Path.Join(model.TiLibPath, jar),
                                     overwrite: true
                                 );
                                 }
@@ -126,13 +128,13 @@ namespace TIPatcher.Patchers
 
                                 if (logger.Confirm("Do you want to launch " + model.TiExeName + "?"))
                                 {
-                                    if (File.Exists(Path.Combine(model.TiPath, model.TiExeName)))
+                                    if (File.Exists(Path.Join(model.TiPath, model.TiExeName)))
                                     {
                                         logger.Log("Starting " + model.TiExeName);
 
                                         ProcessStartInfo tiPSI = new("wine")
                                         {
-                                            Arguments = $"\"{Path.Combine(model.TiPath, model.TiExeName)}\""
+                                            Arguments = $"\"{Path.Join(model.TiPath, model.TiExeName)}\""
                                         };
 
                                         try
@@ -151,11 +153,12 @@ namespace TIPatcher.Patchers
                             catch (DirectoryNotFoundException)
                             {
                                 logger.Error("Directory not found (Wine)");
+                                logger.Error("Make sure you are not using Wine installed via Flatpak!");
                                 return false;
                             }
-                            catch
+                            catch (Exception ex)
                             {
-                                logger.Error("An error occurred while copying the file.");
+                                logger.Error($"An error occurred while copying the file: {ex.Message}");
                                 return false;
                             }
                         }
@@ -166,7 +169,7 @@ namespace TIPatcher.Patchers
                             try
                             {
                                 var copies = string.Join(" && ", _jars.Select(jar =>
-    $"copy /Y \"{Path.Combine(OutputDir, jar.Key)}\" \"{model.TiLibPath}\""));
+    $"copy /Y \"{Path.Join(OutputDir, jar.Key)}\" \"{model.TiLibPath}\""));
 
                                 ProcessStartInfo psi = new()
                                 {
@@ -182,17 +185,17 @@ namespace TIPatcher.Patchers
                                 {
                                     logger.Log("Copying successful!");
                                     logger.Warning($"Do NOT update {model.TiName}!");
-                                    logger.Info($"You may see ! symbols in the ribbon or other locations. This does not affect the program at all.");
+                                    logger.Info("You may see ! symbols in the ribbon or other locations. This does not affect the program at all.");
 
 
 
                                     if (logger.Confirm("Do you want to launch " + model.TiName + "?"))
                                     {
-                                        if (File.Exists(Path.Combine(model.TiPath, model.TiExeName)))
+                                        if (File.Exists(Path.Join(model.TiPath, model.TiExeName)))
                                         {
                                             logger.Log("Starting " + model.TiExeName);
 
-                                            ProcessStartInfo tiPSI = new(Path.Combine(model.TiPath, model.TiExeName));
+                                            ProcessStartInfo tiPSI = new(Path.Join(model.TiPath, model.TiExeName));
                                             try
                                             {
                                                 Process? tiProcess = Process.Start(tiPSI);
@@ -230,7 +233,7 @@ namespace TIPatcher.Patchers
 
         private void PatchJar(string jarName, string libPath, string tempJarPath, bool patchClass)
         {
-            string pathToJar = Path.Combine(libPath, jarName);
+            string pathToJar = Path.Join(libPath, jarName);
 
             if (!File.Exists(pathToJar))
             {
@@ -245,19 +248,21 @@ namespace TIPatcher.Patchers
 
             ZipFile.ExtractToDirectory(pathToJar, tempJarPath);
 
-            if (File.Exists(Path.Combine(tempJarPath, "META-INF", "TI.RSA")))
+            if (File.Exists(Path.Join(tempJarPath, "META-INF", "TI.RSA")))
             {
-                File.Delete(Path.Combine(tempJarPath, "META-INF", "TI.RSA"));
+                File.Delete(Path.Join(tempJarPath, "META-INF", "TI.RSA"));
             }
-            if (File.Exists(Path.Combine(tempJarPath, "META-INF", "TI.SF")))
+            if (File.Exists(Path.Join(tempJarPath, "META-INF", "TI.SF")))
             {
-                File.Delete(Path.Combine(tempJarPath, "META-INF", "TI.SF"));
+                File.Delete(Path.Join(tempJarPath, "META-INF", "TI.SF"));
             }
             logger.Log("Removed signatures");
 
             if (patchClass)
             {
-                var classFile = JavaClassFile.FromFile(Path.Combine(tempJarPath, _classPath));
+
+
+                var classFile = JavaClassFile.FromFile(Path.Join(tempJarPath, _classPath));
 
                 ByteOpCode opCode0 = ByteOpCodes.IConst_0;
                 ByteOpCode opCodeRet = ByteOpCodes.IReturn;
@@ -268,6 +273,7 @@ namespace TIPatcher.Patchers
                     if (_fieldsToPatch.Contains(methodName))
                     {
                         logger.Log("Patching " + methodName);
+
 
                         var codeAttrib = field.Attributes.First(a => classFile.ConstantPool.ResolveString(a.NameIndex) == CodeAttribute.AttributeName);
 
@@ -298,18 +304,16 @@ namespace TIPatcher.Patchers
                     }
                 }
 
-                using (var patched = File.Create(Path.Combine(tempJarPath, _classPath)))
-                {
-                    classFile.Write(patched);
-                }
+                using var patched = File.Create(Path.Join(tempJarPath, _classPath));
+                classFile.Write(patched);
             }
 
-            if (File.Exists(Path.Combine(OutputDir, jarName)))
+            if (File.Exists(Path.Join(OutputDir, jarName)))
             {
-                File.Delete(Path.Combine(OutputDir, jarName));
+                File.Delete(Path.Join(OutputDir, jarName));
             }
 
-            ZipFile.CreateFromDirectory(tempJarPath, Path.Combine(OutputDir, jarName));
+            ZipFile.CreateFromDirectory(tempJarPath, Path.Join(OutputDir, jarName));
         }
     }
 }

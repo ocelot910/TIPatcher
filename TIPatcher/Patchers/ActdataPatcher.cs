@@ -51,12 +51,11 @@ namespace TIPatcher.Patchers
                 logger.Log("License created.");
 
                 logger.Log("Creating directory...");
-                string actdataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Texas Instruments", model.TiName, "actdata");
-                Directory.CreateDirectory(actdataPath);
-                logger.Log($"Directory created at {actdataPath}.");
+                Directory.CreateDirectory(model.TiActDataPath);
+                logger.Log($"Directory created at {model.TiActDataPath}.");
 
                 logger.Log($"Creating {_actdataName}...");
-                File.WriteAllText(Path.Combine(actdataPath, _actdataName), licenseKey);
+                File.WriteAllText(Path.Join(model.TiActDataPath, _actdataName), licenseKey);
                 logger.Log($"Created {_actdataName}.");
 
                 logger.Info("Patching completed!");
@@ -64,7 +63,7 @@ namespace TIPatcher.Patchers
 
                 if (logger.Confirm($"Do you want to launch {model.TiName}?"))
                 {
-                    string tiExePath = Path.Combine(model.TiPath, model.TiExeName);
+                    string tiExePath = Path.Join(model.TiPath, model.TiExeName);
                     if (File.Exists(tiExePath))
                     {
                         ProcessStartInfo info = new(tiExePath);
